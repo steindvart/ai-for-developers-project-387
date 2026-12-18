@@ -51,6 +51,18 @@
 
 Чтобы автоматизация работала в форке, нужны секреты `CLAUDE_CODE_OAUTH_TOKEN` (выпускается командой `claude setup-token`) и `AGENT_GITHUB_TOKEN` в Settings → Secrets and variables → Actions.
 
+### Пример работы и что делать при сбое
+
+Пример работы `claude.yml` – [issue #7](https://github.com/steindvart/ai-for-developers-project-387/issues/7): в нём команды `/claude`, ответы агента и ссылки на прогоны. Все прогоны видны во вкладке [Actions](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude.yml).
+
+Если агент не ответил или работает не так:
+
+- Реакция 👀 на комментарий означает, что команда принята и задание запущено. Если её нет, условие `if` не сработало: комментарий оставил не владелец, команда не `/claude` или комментарий отредактировали вместо нового. Напишите новый комментарий.
+- Если прогон упал, агент оставляет в том же issue или PR комментарий со ссылкой на этот прогон. В логах прогона видно, на каком шаге он остановился.
+- Текущий прогон останавливает Cancel workflow на странице прогона в Actions. Запуски по одному issue или PR идут по очереди, поэтому следующая команда ждёт окончания предыдущей.
+- Будущие запуски отключает Disable workflow на странице воркфлоу [claude.yml](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude.yml) (меню «⋯»). Включить обратно можно там же.
+- Если токен мог утечь или агент делает лишнее, отзовите `AGENT_GITHUB_TOKEN` в Settings → Developer settings → Personal access tokens, а `CLAUDE_CODE_OAUTH_TOKEN` – в настройках аккаунта Claude. Затем удалите оба секрета в Settings → Secrets and variables → Actions. Без токенов агент не сможет ни работать, ни отправлять ветки.
+
 ## Сценарий
 
 Владелец в приложении один, авторизации нет.
