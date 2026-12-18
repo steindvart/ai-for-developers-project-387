@@ -2,6 +2,49 @@
 
 Releases up to and including 0.4.1 were made in [ai-for-developers-project-386](https://github.com/steindvart/ai-for-developers-project-386); this repository starts from its v0.4.1 snapshot, so links in those entries point there.
 
+## [0.5.0](https://github.com/steindvart/ai-for-developers-project-387/compare/v0.4.1...v0.5.0) (2026-12-18)
+
+
+### Features
+
+* add the booking to Google Calendar from the confirmation ([#11](https://github.com/steindvart/ai-for-developers-project-387/issues/11)) ([69b4c72](https://github.com/steindvart/ai-for-developers-project-387/commit/69b4c7293f19166f9f846447bf479a668ec3b88c))
+* download the booking as an .ics file from the confirmation ([#12](https://github.com/steindvart/ai-for-developers-project-387/issues/12)) ([a5f0b15](https://github.com/steindvart/ai-for-developers-project-387/commit/a5f0b153c867aac4c9d449c502bdc1ff0b6e1b6d))
+
+
+### Bug Fixes
+
+* revoke the .ics object URL on the next tick ([#12](https://github.com/steindvart/ai-for-developers-project-387/issues/12)) ([50629c9](https://github.com/steindvart/ai-for-developers-project-387/commit/50629c9335acfba37dc90f54f3f10e4dea92aa81))
+
+
+### Documentation
+
+* attribute the failed-run comment to the workflow step ([df2b434](https://github.com/steindvart/ai-for-developers-project-387/commit/df2b434bd70157eb90f30325dfb0ef3b4fc3eaaf))
+* describe the agent example and failure handling in README ([#7](https://github.com/steindvart/ai-for-developers-project-387/issues/7)) ([428a82a](https://github.com/steindvart/ai-for-developers-project-387/commit/428a82abdff47050f63137f950c9e353fddb41db))
+* describe the agent workflow on GitHub and its limits ([620cbbd](https://github.com/steindvart/ai-for-developers-project-387/commit/620cbbdcb0950334ff3ca7d3d94d651f794dd47e))
+* describe the claude-triage workflow in README ([#15](https://github.com/steindvart/ai-for-developers-project-387/issues/15)) ([cda9ee3](https://github.com/steindvart/ai-for-developers-project-387/commit/cda9ee3cb05a57fc30eff362c753613dcf60d0ea))
+* describe the scheduled audit workflow in README ([#24](https://github.com/steindvart/ai-for-developers-project-387/issues/24)) ([f8f15ce](https://github.com/steindvart/ai-for-developers-project-387/commit/f8f15ce9d1e82d3e875792f2d11b5b33c61ddb89))
+* link the demo deployed from this repository ([f38cccc](https://github.com/steindvart/ai-for-developers-project-387/commit/f38cccccf34f2e0901a70cbe8bed71b082d1f8c5))
+* record conclusions about the GitHub agent and link the audit journal ([0d1e761](https://github.com/steindvart/ai-for-developers-project-387/commit/0d1e7612dcff72b1588abdfc4f36f4cea4d83404))
+
+
+### Continuous Integration
+
+* add review, run budget and browser evidence for pull requests ([b6211b8](https://github.com/steindvart/ai-for-developers-project-387/commit/b6211b81c9df19cea73d6baa8d229c913d6ac3a0))
+* audit the demo weekly with Lighthouse and Claude Code ([d751224](https://github.com/steindvart/ai-for-developers-project-387/commit/d751224a74dab9ae242c3be7c3eb41418ad5eb32))
+* call Claude Code from issue and PR comments ([db5f4ac](https://github.com/steindvart/ai-for-developers-project-387/commit/db5f4acecf5ec9bb890303aee1def615295518b2))
+* close the review findings on the budget, base check and review publishing ([a893d69](https://github.com/steindvart/ai-for-developers-project-387/commit/a893d69fa2cd2ec43d09776608f20b06e323d1ee))
+* copy all e2e tests to the base worktree and report the current run count ([8f62de2](https://github.com/steindvart/ai-for-developers-project-387/commit/8f62de2762b1a1c10b8f818ee79ef0cea2ab62c5))
+* let the agent publish long texts from a scratch directory ([0e86839](https://github.com/steindvart/ai-for-developers-project-387/commit/0e868398459b057d0a39132de0c835d25e07b51e))
+* let the audit agent only search, file and comment issues ([1f3d435](https://github.com/steindvart/ai-for-developers-project-387/commit/1f3d435e591ea9f2708ba379fa7bb774dfcc72fa))
+* report an API failure of the budget re-check as infra ([829228d](https://github.com/steindvart/ai-for-developers-project-387/commit/829228dd0cf56b41c4fa795487e805d9d4916279))
+* report failed agent runs and drop the redundant Write rule ([79393e6](https://github.com/steindvart/ai-for-developers-project-387/commit/79393e6d563e823571ebc566c502608b22ac6d25))
+* run triage, implementation, review, fixes and audits with agents ([eec84c6](https://github.com/steindvart/ai-for-developers-project-387/commit/eec84c6cf20ea9a70accff3bcf07c5de68bc068f))
+* show the agent answer and denied tool calls in the run summary ([95fa5d7](https://github.com/steindvart/ai-for-developers-project-387/commit/95fa5d7375d76a745b05ddafaf6f4fe47869ddbf))
+* steer agents to the Write tool and allow re-running a triage by hand ([ed0796d](https://github.com/steindvart/ai-for-developers-project-387/commit/ed0796d3451409f05a5665117776fc78bd9af285))
+* stop the budget count when the run list cannot be read ([122b4e4](https://github.com/steindvart/ai-for-developers-project-387/commit/122b4e4530fac2b0ef87b28753526245b9a7ab50))
+* tell the agent how to run the checks under the allow list ([9debaf6](https://github.com/steindvart/ai-for-developers-project-387/commit/9debaf6216ed65553e1f80885e7971dbb9111d47))
+* triage new issues with Claude Code ([7a941ac](https://github.com/steindvart/ai-for-developers-project-387/commit/7a941acaff2a181bbcfe95d42f40d0eb72d00b39))
+
 ## [0.4.1](https://github.com/steindvart/ai-for-developers-project-386/compare/v0.4.0...v0.4.1) (2026-12-18)
 
 
