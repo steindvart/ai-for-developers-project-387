@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import type { Booking, EventType, EventTypeSlots, NewBooking, Problem } from '@/api/generated'
 import { renderApp } from '@/test/render-app'
 import { server } from '@/test/msw-server'
@@ -368,6 +368,12 @@ test('the calendar link keeps special characters of the titles intact', async ()
   expect(url.searchParams.get('dates')).toBe('20261215T063000Z/20261215T070000Z')
 })
 
+// Runs even when a test fails, so a stub never leaks into the next test.
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
 function readText(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
@@ -380,12 +386,15 @@ function readText(blob: Blob) {
 test('the confirmation downloads the same event as an .ics file', async () => {
   serveBookingOf('Знакомство')
   const blobs: Blob[] = []
-  // jsdom has no object URLs.
-  URL.createObjectURL = (blob) => {
-    blobs.push(blob as Blob)
-    return 'blob:calendar'
+  // jsdom has no object URLs, so there is nothing to spy on: stub URL with a subclass that has them.
+  class UrlWithObjectUrls extends URL {
+    static createObjectURL(blob: Blob) {
+      blobs.push(blob)
+      return 'blob:calendar'
+    }
+    static revokeObjectURL() {}
   }
-  URL.revokeObjectURL = () => {}
+  vi.stubGlobal('URL', UrlWithObjectUrls)
   const downloads: { download: string; href: string }[] = []
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
     this: HTMLAnchorElement,
@@ -408,7 +417,6 @@ test('the confirmation downloads the same event as an .ics file', async () => {
   expect(file).toContain('\r\nDTSTART:20261215T063000Z\r\n')
   expect(file).toContain('\r\nDTEND:20261215T070000Z\r\n')
   expect(file).not.toContain('VALARM')
-  vi.restoreAllMocks()
 })
 
 test('no calendar button appears when the time is already taken', async () => {
