@@ -55,19 +55,20 @@ jobs:
         # installed globally at a pinned version.
         run: npm install --global @anthropic-ai/claude-code@2.1.345 # jactionlint ignore=adhoc-packages
 
-      # The reviewer reads the CI results, so it starts once the required checks finish.
+      # The reviewer reads the CI results, so it starts once every other check of the head finishes.
       - name: Wait for CI
-        timeout-minutes: 25
+        timeout-minutes: 30
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Checks of a fresh push may not be reported yet; wait until they appear.
-          for _ in $(seq 20); do
-            gh pr checks "$PR" --required >/dev/null 2>&1 && break
-            [ "$?" -eq 8 ] && break
+          for _ in $(seq 110); do
+            others=$(gh pr checks "$PR" --json name,bucket --jq '[.[] | select(.name != "Review the pull request")]' 2>/dev/null || echo '[]')
+            if [ "$(jq 'length' <<<"$others")" -gt 0 ] && [ "$(jq '[.[] | select(.bucket == "pending")] | length' <<<"$others")" -eq 0 ]; then
+              break
+            fi
             sleep 15
           done
-          gh pr checks "$PR" --required --watch --interval 30 || true
+          gh pr checks "$PR" || true
 
       - name: Review with Claude Code
         timeout-minutes: 15
@@ -120,6 +121,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          if [ ! -s "$RUNNER_TEMP/agent/review.md" ]; then
+            echo "::error::The reviewer wrote no review; nothing is published"
+            exit 1
+          fi
           {
             printf '## Авторевью %s\n\n' "\`${HEAD_SHA:0:7}\`"
             cat "$RUNNER_TEMP/agent/review.md"

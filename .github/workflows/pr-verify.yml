@@ -70,7 +70,7 @@ jobs:
   new-tests-on-base:
     name: New e2e tests fail on the base commit
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -81,35 +81,62 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The PR is compared with the commit it branched from, not with the current tip of main.
       - name: Find the e2e tests the PR adds or changes
         id: tests
         shell: bash
         run: |
-          files=$(git diff --name-only --diff-filter=AM "$BASE_SHA" "$HEAD_SHA" -- 'e2e/tests/*.spec.ts' | sed 's|^e2e/||' | tr '\n' ' ')
-          echo "files=$files" >> "$GITHUB_OUTPUT"
-          echo "Changed e2e tests: ${files:-none}"
-
-      # The app comes from the base commit, the tests from the head.
-      - name: Put the base version of the app in place
-        if: steps.tests.outputs.files != ''
-        run: git checkout "$BASE_SHA" -- api backend frontend
+          base=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          files=$(git diff --name-only --diff-filter=AM "$base" "$HEAD_SHA" -- 'e2e/tests/*.spec.ts' | tr '\n' ' ')
+          {
+            echo "base=$base"
+            echo "files=$files"
+          } >> "$GITHUB_OUTPUT"
+          echo "Merge base $base, changed e2e tests: ${files:-none}"
 
       - name: Set up the toolchain
         if: steps.tests.outputs.files != ''
         uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
+          playwright: "false"
 
+      # A clean worktree of the merge base gets only the new test files from the head.
+      - name: Build the app of the base commit
+        if: steps.tests.outputs.files != ''
+        env:
+          BASE: ${{ steps.tests.outputs.base }}
+          FILES: ${{ steps.tests.outputs.files }}
+        run: |
+          git worktree add .agents/worktrees/base "$BASE"
+          for file in $FILES; do cp "$file" ".agents/worktrees/base/$file"; done
+          cd .agents/worktrees/base
+          pnpm install --frozen-lockfile
+          pnpm --filter e2e exec playwright install --with-deps chromium
+          pnpm --filter frontend exec vite build --logLevel warn
+          go -C backend build -o bin/server ./cmd/server
+
+      # Only failed tests count: a build, a config or a load error fails this job instead.
       - name: Run the new tests against the base app
         if: steps.tests.outputs.files != ''
+        working-directory: .agents/worktrees/base
         env:
           FILES: ${{ steps.tests.outputs.files }}
         run: |
-          status=0
+          E2E_PORT=$(node -e 'const s = require("node:net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close() })')
+          E2E_DATABASE_PATH="$(mktemp -d)/app.db"
+          export E2E_PORT E2E_DATABASE_PATH
+          export PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/base-report.json"
           # shellcheck disable=SC2086 # FILES is a space-separated list of paths without spaces.
-          mise run e2e -- --retries 0 $FILES || status=$?
-          if [ "$status" -eq 0 ]; then
-            echo "::error::The new e2e tests pass on the base commit $BASE_SHA, so they do not detect the missing behaviour"
+          pnpm --filter e2e exec playwright test --retries 0 --reporter=json ${FILES//e2e\//} || true
+          read -r errors failed passed < <(jq -r '"\(.errors | length) \(.stats.unexpected) \(.stats.expected)"' "$RUNNER_TEMP/base-report.json")
+          echo "On the base commit: $failed failed, $passed passed, $errors run errors" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$errors" -ne 0 ]; then
+            echo "::error::Playwright could not run the tests on the base commit"
             exit 1
           fi
-          echo "The new e2e tests fail on the base commit $BASE_SHA, as expected" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$failed" -eq 0 ]; then
+            echo "::error::The new e2e tests pass on the base commit, so they do not detect the missing behaviour"
+            exit 1
+          fi
+          echo "The new e2e tests fail on the base commit, as expected" | tee -a "$GITHUB_STEP_SUMMARY"
