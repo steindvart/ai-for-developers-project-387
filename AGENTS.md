@@ -51,6 +51,8 @@ The five default roles, each label named after its role (`needs-triage`, `needs-
 
 The repository owner calls the agent with `/claude <task>` in an issue or PR comment, or in a line comment on a diff (`.github/workflows/claude.yml`). There nobody answers questions: decide and state the decision in the answer, or post the questions and stop. Comments and issues go through `GITHUB_TOKEN`; push branches with the checkout's credentials and open PRs with `.github/scripts/open-pr.sh`, which uses `AGENT_GITHUB_TOKEN` so CI runs on them.
 
+A pull request description follows `.github/pull_request_template.md`. `.github/workflows/claude-review.yml` reviews every owner PR against `REVIEW.md`; keep that file the single source of the review criteria. Each PR gets three `/claude` runs (`RUNS_PER_PR`); after that a human takes over.
+
 New issues the owner opens get a preliminary triage (`.github/workflows/claude-triage.yml`): a category, a state label and questions, never `ready-for-agent`. Tickets that `/to-spec` and `/to-tickets` publish carry `ready-for-agent` and skip it.
 
 ### Domain docs

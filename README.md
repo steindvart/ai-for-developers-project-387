@@ -30,8 +30,10 @@
 
 | Файл | Событие | Модель | Что делает | Где смотреть результат |
 | --- | --- | --- | --- | --- |
-| [claude.yml](.github/workflows/claude.yml) | комментарий с `/claude` в issue или PR, в том числе к строке diff | `claude-sonnet-5-5` | выполняет задачу из комментария: отвечает, запускает скиллы (`to-spec`, `to-tickets`, `implement-spec` и другие), правит ветку PR или открывает новый PR | ответ комментарием в том же issue или PR (реакция 👀 значит, что команда принята), прогон во вкладке [Actions](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude.yml) |
+| [claude.yml](.github/workflows/claude.yml) | комментарий с `/claude` в issue или PR, в том числе к строке diff | `claude-sonnet-5-5` | выполняет задачу из комментария: отвечает, запускает скиллы (`to-spec`, `to-tickets`, `implement-spec` и другие), правит ветку PR или открывает новый PR | ответ комментарием в том же issue или PR (реакция 👀 значит, что команда принята), при отказе или сбое – комментарий с причиной; прогон во вкладке [Actions](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude.yml) |
 | [claude-triage.yml](.github/workflows/claude-triage.yml) | новый issue от владельца, а также ручной запуск (`workflow_dispatch`) для одного issue | `claude-sonnet-5-5` | предварительный разбор по скиллу `triage`: что приложение уже умеет, категория, следующий шаг, вопросы автору и связанные issue; кода не меняет | комментарий в issue и метки: категория (`bug` или `enhancement`) и состояние (`needs-info` или `needs-triage`); сводка прогона во вкладке [Actions](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude-triage.yml) |
+| [claude-review.yml](.github/workflows/claude-review.yml) | открытие и обновление PR владельца из ветки этого репозитория | `claude-opus-5-5` | независимое авторевью: ждёт CI, читает спецификацию, согласование, diff и результаты проверок, сверяет их с критериями [REVIEW.md](REVIEW.md); код не меняет | комментарий «Авторевью» в PR, сводка прогона во вкладке [Actions](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude-review.yml) |
+| [pr-verify.yml](.github/workflows/pr-verify.yml) | открытие и обновление PR | – | браузерные сценарии против приложения из точного head SHA с trace каждого теста, а новые e2e-тесты PR – против приложения базового коммита, где они должны упасть | артефакт `browser-check-<SHA>` с отчётом, trace и файлом `verification.md`; статус проверок в PR |
 | [ci.yml](.github/workflows/ci.yml) | push в `main` и pull request | – | `mise run check` и браузерные сценарии против Docker-образа | статус проверок в PR |
 | [release-please.yml](.github/workflows/release-please.yml) | push в `main` | – | ведёт release-PR и выпускает релизы | release-PR и [Releases](https://github.com/steindvart/ai-for-developers-project-387/releases) |
 
@@ -42,6 +44,18 @@
 Других команд нет. Набор меняется правкой условия `if` в `claude.yml`.
 
 Автотриаж `claude-triage.yml` комментариев не ждёт: он стартует сам, когда владелец открывает issue. Если прогон пропущен (job skipped) или нужен повторный разбор, запустите его вручную: Actions → [Claude triage](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude-triage.yml) → Run workflow, в поле `issue` укажите номер. Ручной запуск требует прав на запись и условий `if` не проверяет, поэтому разберёт и issue с меткой состояния. Запуски по одному issue идут по очереди (`concurrency`).
+
+### Предел запусков на PR
+
+На один pull request агенту отведено три запуска (`RUNS_PER_PR` в `claude.yml`). Считается каждая допущенная команда `/claude` в обсуждении PR и в комментариях к строкам, а также отмена, тайм-аут и перезапуск через Re-run. Бюджет проверяет задание «Check the command» до вызова модели: оно ищет прошлые прогоны `claude.yml` этого PR (их имя «Claude #<номер>») в истории Actions токеном `GITHUB_TOKEN` с правом `actions: read` и считает задания с агентом, которые не были пропущены. `AGENT_GITHUB_TOKEN` прав на Actions не имеет и историю удалить не может. Когда бюджет исчерпан, команда завершается без модели, а в PR появляется комментарий с причиной `limit_exhausted`. Дальше решает человек: правит сам, пересматривает подход или открывает новый PR, у которого бюджет свой. Для issue предела нет.
+
+### Ревью и решение о мерже
+
+- Агент оформляет PR по шаблону [.github/pull_request_template.md](.github/pull_request_template.md): связи с обращением, спецификацией, тикетами и согласованием, проверки с командами, ссылками на прогоны и SHA, риск и способ отката.
+- Авторевью (`claude-review.yml`) – отдельный запуск другого агента. Критерии календаря он получает из [REVIEW.md](REVIEW.md) базовой ветки, поэтому PR не может подменить правила своего ревью. Права: `contents`, `issues`, `actions`, `checks` и `statuses` на чтение, `pull-requests: write` только для комментария; в оболочке ему разрешены лишь команды чтения (`gh pr view`, `gh pr diff`, `gh pr checks`, `gh issue view`, `gh run view`, чтение комментариев и ревью через `gh api`, `git diff`, `log`, `show`, `status`). Новый push отменяет устаревшее ревью того же PR (`cancel-in-progress`).
+- Замечание ревьюера само исправление не запускает. Человек разбирает каждое: подтверждённое передаёт агенту командой `/claude` в обсуждении или в комментарии к строке, ошибочное отклоняет с объяснением.
+- В `main` попадает только то, что прошло проверки «Lint and test» и «Browser scenarios against the Docker image»: это требует ruleset ветки. Обходить его может только администратор репозитория, например чтобы слить release-PR, на котором CI не запускается.
+- Перед мержем человек сверяет SHA артефакта браузерной проверки с текущим head PR, открывает отчёт и записывает решение комментарием в PR.
 
 ### Кто и с какими правами
 
@@ -63,7 +77,7 @@
 Если агент не ответил или работает не так:
 
 - Реакция 👀 на комментарий означает, что команда принята и задание запущено. Если её нет, условие `if` не сработало: комментарий оставил не владелец, команда не `/claude` или комментарий отредактировали вместо нового. Напишите новый комментарий.
-- Если прогон упал, шаг workflow «Report a failed run» оставляет в том же issue или PR комментарий со ссылкой на этот прогон (пишет его не агент: к этому моменту он уже упал). В логах прогона видно, на каком шаге он остановился.
+- Если агента не допустили или прогон упал, задание «Report a refusal or a failure» без модели оставляет в том же issue или PR комментарий: причину (`limit_exhausted`, `fork`, `timeout`, `infra` или `agent_failed`), последний SHA, ссылку на логи и статус «нужен человек». В логах прогона видно, на каком шаге он остановился.
 - Текущий прогон останавливает Cancel workflow на странице прогона в Actions. Запуски по одному issue или PR идут по очереди, поэтому следующая команда ждёт окончания предыдущей.
 - Будущие запуски отключает Disable workflow на странице воркфлоу [claude.yml](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude.yml) (меню «⋯»). Включить обратно можно там же.
 - Если токен мог утечь или агент делает лишнее, отзовите `AGENT_GITHUB_TOKEN` в Settings → Developer settings → Personal access tokens, а `CLAUDE_CODE_OAUTH_TOKEN` – в настройках аккаунта Claude. Затем удалите оба секрета в Settings → Secrets and variables → Actions. Без токенов агент не сможет ни работать, ни отправлять ветки.
