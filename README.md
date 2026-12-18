@@ -31,6 +31,7 @@
 | Файл | Событие | Модель | Что делает | Где смотреть результат |
 | --- | --- | --- | --- | --- |
 | [claude.yml](.github/workflows/claude.yml) | комментарий с `/claude` в issue или PR, в том числе к строке diff | `claude-sonnet-5-5` | выполняет задачу из комментария: отвечает, запускает скиллы (`to-spec`, `to-tickets`, `implement-spec` и другие), правит ветку PR или открывает новый PR | ответ комментарием в том же issue или PR (реакция 👀 значит, что команда принята), прогон во вкладке [Actions](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude.yml) |
+| [claude-triage.yml](.github/workflows/claude-triage.yml) | новый issue от владельца, а также ручной запуск (`workflow_dispatch`) для одного issue | `claude-sonnet-5-5` | предварительный разбор по скиллу `triage`: что приложение уже умеет, категория, следующий шаг, вопросы автору и связанные issue; кода не меняет | комментарий в issue и метки: категория (`bug` или `enhancement`) и состояние (`needs-info` или `needs-triage`); сводка прогона во вкладке [Actions](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude-triage.yml) |
 | [ci.yml](.github/workflows/ci.yml) | push в `main` и pull request | – | `mise run check` и браузерные сценарии против Docker-образа | статус проверок в PR |
 | [release-please.yml](.github/workflows/release-please.yml) | push в `main` | – | ведёт release-PR и выпускает релизы | release-PR и [Releases](https://github.com/steindvart/ai-for-developers-project-387/releases) |
 
@@ -40,6 +41,8 @@
 
 Других команд нет. Набор меняется правкой условия `if` в `claude.yml`.
 
+Автотриаж `claude-triage.yml` комментариев не ждёт: он стартует сам, когда владелец открывает issue. Если прогон пропущен (job skipped) или нужен повторный разбор, запустите его вручную: Actions → [Claude triage](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude-triage.yml) → Run workflow, в поле `issue` укажите номер. Ручной запуск требует прав на запись и условий `if` не проверяет, поэтому разберёт и issue с меткой состояния. Запуски по одному issue идут по очереди (`concurrency`).
+
 ### Кто и с какими правами
 
 - Вызвать агента может только владелец репозитория. Комментарии других людей и ботов, а также правки комментариев (`types: [created]`) завершают задание до шага с секретами. PR из форков агент не берёт.
@@ -47,6 +50,8 @@
 - Комментарии и issue агент публикует через `GITHUB_TOKEN`. События от этого токена не запускают воркфлоу, поэтому ответ агента не вызывает его снова.
 - Ветки и PR агент отправляет fine-grained токеном `AGENT_GITHUB_TOKEN` с доступом только к этому репозиторию и правами Contents и Pull requests на чтение и запись. Поэтому на PR агента запускается CI. Прав на Actions и Workflows у токена нет. Коммиты агента подписаны `claude-agent`, а push и PR идут от имени владельца.
 - Агент работает в режиме `dontAsk`: всё, что явно не разрешено, отклоняется. Файловые инструменты разрешены только внутри репозитория и в одном временном каталоге раннера, куда агент пишет тексты issue и комментариев перед публикацией через `--body-file`. Команды оболочки разрешены по списку (`git`, `gh`, `mise`, `go`, `pnpm` и чтение файлов), а составные команды с подстановками и перенаправлениями отклоняются. Вопросы пользователю запрещены: на раннере на них некому ответить.
+- Автотриаж (`claude-triage.yml`) запускает открытие issue владельцем репозитория: issue от других людей и от ботов задание пропускает. Готовые тикеты он тоже пропускает, по двум причинам. Тикеты, которые `to-spec` и `to-tickets` публикуют от имени агента через `GITHUB_TOKEN`, не запускают воркфлоу вовсе. К тому же условие `if` пропускает issue с метками `ready-for-agent`, `ready-for-human` и `wontfix`: решение по ним уже принято, повторный разбор не нужен. Ручной запуск через `workflow_dispatch` доступен тем, у кого есть права на запись.
+- У задания автотриажа права только `contents: read` и `issues: write`, тайм-аут 15 минут, агент останавливается через 9 минут или 40 ходов. Он читает репозиторий, пишет текст комментария во временный каталог и вызывает лишь `gh issue view`, `list`, `comment` и `edit`. Метки `ready-for-agent`, `ready-for-human` и `wontfix` он не ставит: это решение мейнтейнера.
 - Скиллы первого проекта лежат в репозитории (`.agents/skills`, для Claude Code – ссылка `.claude/skills`), настройки трекера – в [docs/agents/](docs/agents/), поэтому на свежем раннере они приходят вместе с checkout.
 
 Чтобы автоматизация работала в форке, нужны секреты `CLAUDE_CODE_OAUTH_TOKEN` (выпускается командой `claude setup-token`) и `AGENT_GITHUB_TOKEN` в Settings → Secrets and variables → Actions.
