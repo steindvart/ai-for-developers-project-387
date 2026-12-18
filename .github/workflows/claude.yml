@@ -111,13 +111,22 @@ jobs:
           Comment:
           $COMMENT_BODY
           PROMPT
-          # dontAsk denies every tool call no rule allows, so file tools stay inside the repository.
+          # dontAsk denies every tool call no rule allows, so file tools stay inside the
+          # repository; Edit rules cover writing new files too.
           timeout -k 10s 45m claude -p \
             --model claude-sonnet-5-5 \
             --max-turns 150 \
             --permission-mode dontAsk \
             --disallowedTools AskUserQuestion \
-            --allowedTools "Read(./**)" "Edit(./**)" "Write(./**)" Glob Grep Task TodoWrite \
+            --allowedTools "Read(./**)" "Edit(./**)" Glob Grep Task TodoWrite \
               "Bash(git:*)" "Bash(gh:*)" "Bash(.github/scripts/open-pr.sh:*)" "Bash(mise:*)" "Bash(go:*)" "Bash(pnpm:*)" \
               "Bash(ls:*)" "Bash(cat:*)" "Bash(head:*)" "Bash(tail:*)" "Bash(wc:*)" "Bash(sed -n:*)" \
             < "$RUNNER_TEMP/prompt.md"
+
+      - name: Report a failed run
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh issue comment "$NUMBER" --body "Агент не смог выполнить команду. Подробности в прогоне $RUN_URL"
