@@ -13,11 +13,3 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
-
-## Labels of the GitHub automation
-
-These drive the agent workflows (`docs/agents/automation.md`):
-
-- `agent:triage`: a human asks the triage agent for a spec and tickets.
-- `spec`: the issue is a spec; adding `ready-for-agent` to it starts the implementation agent.
-- `audit`: an issue filed by the scheduled audit.

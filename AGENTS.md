@@ -47,9 +47,9 @@ GitHub Issues of `steindvart/ai-for-developers-project-387`, via the `gh` CLI. S
 
 The five default roles, each label named after its role (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
 
-### Automation in GitHub Actions
+### Running in GitHub Actions
 
-Workflows `.github/workflows/agent-*.yml` run this loop in Actions on labels and comment commands; a human approves specs and merges. See `docs/agents/automation.md` before changing them.
+The repository owner calls the agent with `/claude <task>` in an issue or PR comment, or in a line comment on a diff (`.github/workflows/claude.yml`). There nobody answers questions: decide and state the decision in the answer, or post the questions and stop. Comments and issues go through `GITHUB_TOKEN`; push branches with the checkout's credentials and open PRs with `.github/scripts/open-pr.sh`, which uses `AGENT_GITHUB_TOKEN` so CI runs on them.
 
 ### Domain docs
 

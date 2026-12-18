@@ -24,27 +24,32 @@
 
 ## Процесс разработки на GitHub
 
-Рутинные стадии выполняют агенты в GitHub Actions, а решения принимает человек: он запускает разбор, утверждает спецификацию и сливает PR. Агент – Claude Code через [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action), он работает по тем же скиллам из `.agents/skills`, что и локально.
+Рутинные стадии разработки выполняет агент в GitHub Actions, а решения принимает человек: какую задачу брать, утверждать ли план и сливать ли PR. Курс строит процесс на OpenCode, здесь вместо него Claude Code CLI с теми же сценариями. Почему и чем отличаются настройки, описано в [ADR 0006](docs/adr/0006-claude-code-instead-of-opencode.md).
 
-1. Пользователь заводит issue с жалобой или идеей. Владелец репозитория ставит метку `agent:triage`.
-2. Агент разбора ([agent-triage.yml](.github/workflows/agent-triage.yml)) читает issue и код. Если данных мало, он задаёт вопросы в комментарии и ставит `needs-info`. Иначе по скиллам `to-spec` и `to-tickets` он пишет спецификацию с меткой `spec` и тикеты к ней: спецификация становится подзадачей исходного issue, тикеты – подзадачами спецификации, а порядок задают связи «blocked by».
-3. Человек читает спецификацию и, если согласен, меняет на ней `needs-triage` на `ready-for-agent`.
-4. Агент реализации ([agent-implement.yml](.github/workflows/agent-implement.yml)) по скиллам `implement-spec` и `tdd` собирает все тикеты в общей ветке `agent/spec-<номер>`, проверяет её `mise run check` и открывает PR, который закрывает исходный issue, спецификацию и тикеты. На ветке запускается CI.
-5. Другой агент ([agent-review.yml](.github/workflows/agent-review.yml)) делает ревью по скиллу `code-review`: отдельно соответствие стандартам кода и спецификации. Если есть замечания, агент доработки ([agent-fix.yml](.github/workflows/agent-fix.yml)) исправляет их в той же ветке, и ревью повторяется. После трёх раундов или чистого ревью PR получает метку `ready-for-human`.
-6. Человек смотрит PR, CI и ревью и решает, сливать ли его. Комментарием `/agent fix <что поправить>` можно попросить агента о доработке, а `/agent review` запускает новое ревью.
+### Воркфлоу
 
-Раз в неделю агент аудита ([agent-audit.yml](.github/workflows/agent-audit.yml)) смотрит отчёты `pnpm audit` и `govulncheck` и проверяет, отвечает ли демо. По каждой новой находке он заводит issue с метками `audit` и `needs-triage`, но сначала ищет среди открытых и закрытых issue такую же. Аудит можно запустить вручную: Actions → Agent audit → Run workflow.
+| Файл | Событие | Модель | Что делает | Где смотреть результат |
+| --- | --- | --- | --- | --- |
+| [claude.yml](.github/workflows/claude.yml) | комментарий с `/claude` в issue или PR, в том числе к строке diff | `claude-sonnet-5-5` | выполняет задачу из комментария: отвечает, запускает скиллы (`to-spec`, `to-tickets`, `implement-spec` и другие), правит ветку PR или открывает новый PR | ответ комментарием в том же issue или PR (реакция 👀 значит, что команда принята), прогон во вкладке [Actions](https://github.com/steindvart/ai-for-developers-project-387/actions/workflows/claude.yml) |
+| [ci.yml](.github/workflows/ci.yml) | push в `main` и pull request | – | `mise run check` и браузерные сценарии против Docker-образа | статус проверок в PR |
+| [release-please.yml](.github/workflows/release-please.yml) | push в `main` | – | ведёт release-PR и выпускает релизы | release-PR и [Releases](https://github.com/steindvart/ai-for-developers-project-387/releases) |
 
-Ограничения:
+### Команды вызова
 
-- агент работает с токеном только на чтение: всё, что он сделал, публикует отдельная job скриптом из `.github/scripts/` ([ADR 0006](docs/adr/0006-agents-in-actions-read-only.md));
-- права `GITHUB_TOKEN` по умолчанию – чтение, каждая job получает только нужные ей;
-- агенты пушат только в ветки `agent/*`;
-- метки ставят только участники с правом triage или записи, а команды в комментариях принимаются только от владельца, членов организации и соавторов; PR из форков и от Dependabot агент не трогает;
-- у каждого запуска есть `concurrency`, `timeout-minutes` и `--max-turns`, а у цикла ревью и доработки – лимит в три раунда;
-- агенту явно перечислены разрешённые команды, а текст issue и комментариев он читает как данные, а не как инструкции.
+- `/claude <задача>` – в комментарии к issue или PR либо в комментарии к строке diff. Команда может стоять в начале комментария или после пробела. Например: `/claude explain this issue`, `/claude запусти скилл to-spec по обсуждению этого issue`, `/claude поправь замечание в этой строке`.
 
-Как устроена автоматизация для агентов, описано в [docs/agents/automation.md](docs/agents/automation.md). Чтобы она работала в форке, нужен секрет `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`) и включённая настройка Settings → Actions → «Allow GitHub Actions to create and approve pull requests».
+Других команд нет. Набор меняется правкой условия `if` в `claude.yml`.
+
+### Кто и с какими правами
+
+- Вызвать агента может только владелец репозитория. Комментарии других людей и ботов, а также правки комментариев (`types: [created]`) завершают задание до шага с секретами. PR из форков агент не берёт.
+- У задания права `contents: read`, `issues: write`, `pull-requests: write`, тайм-аут 60 минут, а сам агент останавливается через 45 минут или 150 ходов. Запуски по одному issue или PR идут по очереди (`concurrency`).
+- Комментарии и issue агент публикует через `GITHUB_TOKEN`. События от этого токена не запускают воркфлоу, поэтому ответ агента не вызывает его снова.
+- Ветки и PR агент отправляет fine-grained токеном `AGENT_GITHUB_TOKEN` с доступом только к этому репозиторию и правами Contents и Pull requests на чтение и запись. Поэтому на PR агента запускается CI. Прав на Actions и Workflows у токена нет. Коммиты агента подписаны `claude-agent`, а push и PR идут от имени владельца.
+- Агент работает в режиме `dontAsk`: всё, что явно не разрешено, отклоняется. Файловые инструменты разрешены только внутри репозитория, команды оболочки – по списку (`git`, `gh`, `mise`, `go`, `pnpm` и чтение файлов). Вопросы пользователю запрещены: на раннере на них некому ответить.
+- Скиллы первого проекта лежат в репозитории (`.agents/skills`, для Claude Code – ссылка `.claude/skills`), настройки трекера – в [docs/agents/](docs/agents/), поэтому на свежем раннере они приходят вместе с checkout.
+
+Чтобы автоматизация работала в форке, нужны секреты `CLAUDE_CODE_OAUTH_TOKEN` (выпускается командой `claude setup-token`) и `AGENT_GITHUB_TOKEN` в Settings → Secrets and variables → Actions.
 
 ## Сценарий
 
