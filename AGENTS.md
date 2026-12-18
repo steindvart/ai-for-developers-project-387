@@ -47,6 +47,10 @@ GitHub Issues of `steindvart/ai-for-developers-project-387`, via the `gh` CLI. S
 
 The five default roles, each label named after its role (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
 
+### Automation in GitHub Actions
+
+Workflows `.github/workflows/agent-*.yml` run this loop in Actions on labels and comment commands; a human approves specs and merges. See `docs/agents/automation.md` before changing them.
+
 ### Domain docs
 
 Single-context: `GLOSSARY.md` at the repo root and decisions in `docs/adr/`. See `docs/agents/domain.md`.
