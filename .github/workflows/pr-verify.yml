@@ -106,10 +106,11 @@ jobs:
         if: steps.tests.outputs.files != ''
         env:
           BASE: ${{ steps.tests.outputs.base }}
-          FILES: ${{ steps.tests.outputs.files }}
         run: |
           git worktree add .agents/worktrees/base "$BASE"
-          for file in $FILES; do cp "$file" ".agents/worktrees/base/$file"; done
+          # The whole test directory of the head comes along, so helpers and fixtures the new tests import exist.
+          rm -rf .agents/worktrees/base/e2e/tests
+          cp -R e2e/tests .agents/worktrees/base/e2e/tests
           cd .agents/worktrees/base
           pnpm install --frozen-lockfile
           pnpm --filter e2e exec playwright install --with-deps chromium
