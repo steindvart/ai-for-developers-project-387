@@ -258,7 +258,8 @@ function downloadCalendarFile(event: CalendarEvent) {
   link.href = url
   link.download = 'booking.ics'
   link.click()
-  URL.revokeObjectURL(url)
+  // WebKit can abort the download when the URL is revoked right after click().
+  setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 type ConfirmationRowProps = {

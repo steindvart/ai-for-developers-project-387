@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -370,6 +370,7 @@ test('the calendar link keeps special characters of the titles intact', async ()
 
 // Runs even when a test fails, so a stub never leaks into the next test.
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -386,13 +387,16 @@ function readText(blob: Blob) {
 test('the confirmation downloads the same event as an .ics file', async () => {
   serveBookingOf('Знакомство')
   const blobs: Blob[] = []
+  const revoked: string[] = []
   // jsdom has no object URLs, so there is nothing to spy on: stub URL with a subclass that has them.
   class UrlWithObjectUrls extends URL {
     static createObjectURL(blob: Blob) {
       blobs.push(blob)
       return 'blob:calendar'
     }
-    static revokeObjectURL() {}
+    static revokeObjectURL(url: string) {
+      revoked.push(url)
+    }
   }
   vi.stubGlobal('URL', UrlWithObjectUrls)
   const downloads: { download: string; href: string }[] = []
@@ -405,9 +409,17 @@ test('the confirmation downloads the same event as an .ics file', async () => {
   await fillBookingForm()
   await userEvent.click(screen.getByRole('button', { name: 'Забронировать' }))
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Скачать .ics' }))
+  const button = await screen.findByRole('button', { name: 'Скачать .ics' })
+  // Fake timers only now: userEvent and msw above wait on real timers.
+  vi.useFakeTimers()
+  fireEvent.click(button)
 
   expect(downloads).toEqual([{ download: 'booking.ics', href: 'blob:calendar' }])
+  // WebKit can abort the download if the URL is revoked right after the click.
+  expect(revoked).toEqual([])
+  vi.runAllTimers()
+  expect(revoked).toEqual(['blob:calendar'])
+  vi.useRealTimers()
   expect(blobs).toHaveLength(1)
   expect(blobs[0]?.type).toBe('text/calendar;charset=utf-8')
   // Long lines are folded: a CRLF and a space continue the line.
