@@ -324,3 +324,75 @@ test('when the time is already taken the guest picks another one without retypin
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Забронировать' })).toBeEnabled()
 })
+
+const trickyTitle = 'Q&A, 100% «звонок»; a=b #1\nстрока'
+
+function serveBookingOf(eventTypeTitle: string) {
+  serveIntro()
+  server.use(
+    http.post('/api/bookings', async ({ request }) => {
+      const body = (await request.json()) as NewBooking
+      return HttpResponse.json({ ...bookingOf(body), eventTypeTitle }, { status: 201 })
+    }),
+  )
+}
+
+test('the confirmation offers to add the booking to Google Calendar', async () => {
+  serveBookingOf('Знакомство')
+  renderApp('/book/intro')
+  await fillBookingForm()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+  const link = await screen.findByRole('link', { name: 'Добавить в Google Календарь' })
+  expect(link).toHaveAttribute('target', '_blank')
+  expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
+  const url = new URL(link.getAttribute('href') ?? '')
+  expect(url.origin + url.pathname).toBe('https://calendar.google.com/calendar/render')
+  expect(url.searchParams.get('action')).toBe('TEMPLATE')
+  expect(url.searchParams.get('text')).toBe('Знакомство – Иван Калашников')
+  expect(url.searchParams.get('details')).toBe('Тип встречи: Знакомство\nВладелец: Иван Калашников')
+  expect(url.searchParams.get('dates')).toBe('20261215T063000Z/20261215T070000Z')
+})
+
+test('the calendar link keeps special characters of the titles intact', async () => {
+  serveBookingOf(trickyTitle)
+  renderApp('/book/intro')
+  await fillBookingForm()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+  const link = await screen.findByRole('link', { name: 'Добавить в Google Календарь' })
+  const url = new URL(link.getAttribute('href') ?? '')
+  expect(url.searchParams.get('text')).toBe(`${trickyTitle} – Иван Калашников`)
+  expect(url.searchParams.get('dates')).toBe('20261215T063000Z/20261215T070000Z')
+})
+
+test('no calendar button appears when the time is already taken', async () => {
+  serveIntro()
+  server.use(
+    http.post('/api/bookings', () =>
+      HttpResponse.json(
+        {
+          status: 409,
+          code: 'slot_taken',
+          title: 'Slot taken',
+          detail: 'The time overlaps another booking.',
+        } satisfies Problem,
+        { status: 409, headers: problemHeaders },
+      ),
+    ),
+  )
+  renderApp('/book/intro')
+  await fillBookingForm()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Это время уже заняли, выберите другое',
+  )
+  expect(screen.queryByRole('link', { name: 'Добавить в Google Календарь' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Скачать .ics' })).not.toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Имя' })).toHaveValue('  Анна Петрова ')
+  expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue('anna@example.com')
+})

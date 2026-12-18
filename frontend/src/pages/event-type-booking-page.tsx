@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CalendarDays, CircleCheck, Clock, Globe, Mail, Video } from 'lucide-react'
+import { ArrowLeft, CalendarDays, CalendarPlus, CircleCheck, Clock, Globe, Mail, Video } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import type { Booking, EventType, Owner, Slot } from '@/api/generated'
@@ -20,6 +20,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { calendarEventOf, calendarLink } from '@/lib/calendar-event'
 import { formatDuration } from '@/lib/duration'
 import { dayKey, formatDay, formatTimeRange, timeZoneNote } from '@/lib/owner-time'
 import { isEventTypeNotFound } from '@/lib/problem'
@@ -63,7 +64,7 @@ export function EventTypeBookingPage() {
     return (
       <BookingConfirmation
         booking={booking}
-        timeZone={owner.data.timeZone}
+        owner={owner.data}
         onBookAnother={() => setBooking(null)}
       />
     )
@@ -172,13 +173,15 @@ function SlotsSection({ eventTypeId, owner, selectedSlot, onSelectSlot }: SlotsS
 
 type BookingConfirmationProps = {
   booking: Booking
-  /** The owner time zone: the date and time render in it. */
-  timeZone: string
+  /** The owner: the date and time render in their time zone, their name titles the calendar event. */
+  owner: Owner
   onBookAnother: () => void
 }
 
-function BookingConfirmation({ booking, timeZone, onBookAnother }: BookingConfirmationProps) {
+function BookingConfirmation({ booking, owner, onBookAnother }: BookingConfirmationProps) {
+  const { timeZone } = owner
   const day = dayKey(booking.startAt, timeZone)
+  const event = calendarEventOf(booking, owner.name)
   return (
     <section className="flex justify-center">
       <Card className="w-full max-w-lg">
@@ -208,7 +211,13 @@ function BookingConfirmation({ booking, timeZone, onBookAnother }: BookingConfir
             </ConfirmationRow>
           </ul>
         </CardContent>
-        <CardFooter className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+        <CardFooter className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
+          <Button asChild>
+            <a href={calendarLink(event)} target="_blank" rel="noopener noreferrer">
+              <CalendarPlus aria-hidden />
+              Добавить в Google Календарь
+            </a>
+          </Button>
           <Button type="button" variant="outline" onClick={onBookAnother}>
             Выбрать другое время
           </Button>
