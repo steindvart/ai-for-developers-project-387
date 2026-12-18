@@ -1,0 +1,96 @@
+amends "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Builtins.pkl"
+
+// Fast checks on staged files: formatters, linters, spelling.
+local fast = new Mapping<String, Step> {
+    ["golangci-lint"] {
+        glob = List("**/*.go", ".golangci.yml", "go.mod")
+        dir = "backend"
+        check = "golangci-lint run ./..."
+        fix = "golangci-lint run --fix ./..."
+    }
+    ["gomod-tidy"] {
+        glob = List("go.mod", "go.sum", "**/*.go")
+        dir = "backend"
+        check = "go mod tidy -diff"
+        fix = "go mod tidy"
+    }
+    ["oxlint"] {
+        glob = List("frontend/**/*.{ts,tsx}", "e2e/**/*.ts")
+        check = "pnpm --filter frontend --filter e2e exec oxlint --deny-warnings"
+        fix = "pnpm --filter frontend --filter e2e exec oxlint --fix"
+    }
+    ["oxfmt"] {
+        glob = List("frontend/**/*.{ts,tsx,css,json}", "e2e/**/*.{ts,json}")
+        check = "pnpm --filter frontend --filter e2e run format:check"
+        fix = "pnpm --filter frontend --filter e2e run format"
+    }
+    ["typos"] = Builtins.typos
+    // Vendored skills keep their upstream formatting.
+    ["rumdl"] = (Builtins.rumdl) {
+        exclude = List(".agents/**", ".claude/**", ".github/workflows/README.md", "CHANGELOG.md")
+    }
+    ["hadolint"] = Builtins.hadolint
+    ["jactionlint"] = Builtins.jactionlint
+    ["pkl"] = Builtins.pkl
+}
+
+// Whole-project checks: type check and tests.
+local slow = new Mapping<String, Step> {
+    ["tsc"] {
+        glob = List("frontend/**/*.{ts,tsx}", "frontend/tsconfig*.json", "e2e/**/*.ts", "e2e/tsconfig.json")
+        check = "pnpm --filter frontend --filter e2e run typecheck"
+    }
+    ["go-test"] {
+        glob = List("**/*")
+        dir = "backend"
+        check = "go test -race -count=1 ./..."
+    }
+    ["vitest"] {
+        glob = List("frontend/**")
+        check = "pnpm --filter frontend run test"
+    }
+    // The browser scenarios; they wait for the unit tests to keep the machine quiet.
+    ["e2e"] {
+        glob = List("**/*")
+        depends = List("go-test", "vitest")
+        check = "mise run e2e"
+    }
+}
+
+// Runs first and alone: it rewrites the files the other steps read.
+local generated = new Mapping<String, Step> {
+    ["gen-check"] {
+        exclusive = true
+        check = "mise run gen:check"
+        fix = "mise run gen"
+    }
+}
+
+local all = (generated) {
+    ...fast
+    ...slow
+}
+
+hooks {
+    ["pre-commit"] {
+        fix = true
+        stash = "patch-file"
+        steps = fast
+    }
+    ["commit-msg"] {
+        steps {
+            ["conventional-commit"] = Builtins.check_conventional_commit
+        }
+    }
+    ["pre-push"] {
+        steps = all
+    }
+    ["check"] {
+        steps = all
+    }
+    ["fix"] {
+        fix = true
+        steps = all
+    }
+}

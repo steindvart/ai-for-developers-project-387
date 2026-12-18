@@ -1,0 +1,153 @@
+# One toolchain for developers, git hooks and CI: `mise install`, then `mise run setup`.
+min_version = "2026.10.21"
+
+[settings]
+experimental = true
+
+[tools]
+go = "1.27.5"
+node = "26.15.0"
+pnpm = "12.29.0"
+golangci-lint = "2.16.0"
+hk = "2.16.0"
+pkl = "0.33.1"
+pitchfork = "2.38.0"
+typos = "1.53.0"
+rumdl = "0.4.2"
+hadolint = "2.16.1"
+jactionlint = "2.7.1"
+shellcheck = "0.12.0"
+
+[env]
+PORT = "8080"
+
+[hooks]
+enter = "test -d node_modules || echo 'Run: mise run setup'"
+
+# Development servers. `mise run dev` starts both and waits until they answer.
+[daemons.backend]
+run = "exec go -C backend run ./cmd/server"
+ready_port = 8080
+
+[daemons.frontend]
+run = "exec pnpm --filter frontend dev --host 127.0.0.1 --port 5173 --strictPort"
+ready_port = 5173
+depends = ["backend"]
+
+[tasks.setup]
+description = "Install dependencies and the git hooks"
+run = [
+  "pnpm install --frozen-lockfile",
+  "go -C backend mod download",
+  "pnpm --filter e2e exec playwright install chromium",
+  "hk install",
+]
+
+[tasks.dev]
+description = "Start backend (:8080) and frontend (:5173) in the background"
+daemons = ["backend", "frontend"]
+run = "echo 'Frontend: http://localhost:5173  API: http://localhost:8080/api'"
+
+[tasks."dev:stop"]
+description = "Stop the development servers"
+run = "mise daemons stop"
+
+[tasks.gen]
+description = "Regenerate the contract chain: TypeSpec -> OpenAPI -> Go server and TypeScript client"
+run = [
+  "pnpm --filter api run build",
+  "go -C backend generate ./...",
+  "pnpm --filter api run gen:client",
+]
+
+# Compares content before and after `gen`, so uncommitted regenerated files
+# pass locally while a hand edit or a stale file fails here and in CI.
+[tasks."gen:check"]
+description = "Fail when generated files differ from what `mise run gen` produces"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+paths=(api/openapi.yaml backend/internal/httpapi/api.gen.go frontend/src/api/generated)
+snapshot() { find "${paths[@]}" -type f -print0 2>/dev/null | sort -z | xargs -0 -r sha256sum; }
+before=$(snapshot)
+mise run gen >/dev/null
+after=$(snapshot)
+if [ "$before" != "$after" ]; then
+  echo "Generated files changed after 'mise run gen'. They are never edited by hand:"
+  diff <(echo "$before") <(echo "$after") | sed -n 's/^[<>] [0-9a-f]*  /  /p' | sort -u
+  echo "Edit api/main.tsp instead, run 'mise run gen' and commit the result."
+  exit 1
+fi
+"""
+
+[tasks."test:backend"]
+description = "Go unit and integration tests"
+run = "go -C backend test -race -count=1 ./..."
+
+[tasks."test:frontend"]
+description = "Vitest component tests"
+run = "pnpm --filter frontend test"
+
+[tasks.test]
+description = "All unit and integration tests"
+depends = ["test:backend", "test:frontend"]
+
+[tasks.lint]
+description = "Linters, formatters and type checks without fixes"
+run = "hk check --all"
+
+[tasks.check]
+description = "Every check CI runs: linters, type checks and tests"
+run = "hk check --all"
+
+[tasks.fix]
+description = "Apply automatic fixes"
+run = "hk fix --all"
+
+[tasks.build]
+description = "Build the frontend bundle and the server binary"
+run = [
+  "pnpm --filter frontend build",
+  "go -C backend build -o bin/server ./cmd/server",
+]
+
+# The browser scenarios in e2e/ against the real server and a fresh database.
+# Free ports come from the OS, so a running `mise run dev` does not get in the way.
+[tasks.e2e]
+description = "Build the app and run the Playwright scenarios against the local server"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+pnpm --filter frontend exec vite build --logLevel warn
+go -C backend build -o bin/server ./cmd/server
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+E2E_PORT=$(node -e 'const s = require("node:net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close() })')
+export E2E_PORT E2E_DATABASE_PATH="$tmp/app.db"
+pnpm --filter e2e test
+"""
+
+[tasks."e2e:docker"]
+description = "Build the Docker image and run the Playwright scenarios against a container"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+image=call-booking:e2e
+docker build --tag "$image" .
+container=$(docker run --detach --rm --publish 127.0.0.1::8080 "$image")
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then docker logs "$container" || true; fi
+  docker stop "$container" >/dev/null || true
+  exit "$status"
+}
+trap cleanup EXIT
+base_url="http://$(docker port "$container" 8080/tcp | head -n 1)"
+for _ in $(seq 60); do
+  curl --silent --fail "$base_url/api/health" >/dev/null && break
+  sleep 0.5
+done
+curl --silent --show-error --fail "$base_url/api/health"
+echo
+E2E_BASE_URL="$base_url" pnpm --filter e2e test
+"""
