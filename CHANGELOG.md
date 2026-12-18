@@ -2,6 +2,13 @@
 
 Releases up to and including 0.4.1 were made in [ai-for-developers-project-386](https://github.com/steindvart/ai-for-developers-project-386); this repository starts from its v0.4.1 snapshot, so links in those entries point there.
 
+## [0.5.1](https://github.com/steindvart/ai-for-developers-project-387/compare/v0.5.0...v0.5.1) (2026-12-18)
+
+
+### Continuous Integration
+
+* keep Dependabot off TypeScript major updates ([eef61c7](https://github.com/steindvart/ai-for-developers-project-387/commit/eef61c731f6aabf406300f267b324cd79a2b73bc))
+
 ## [0.5.0](https://github.com/steindvart/ai-for-developers-project-387/compare/v0.4.1...v0.5.0) (2026-12-18)
 
 
