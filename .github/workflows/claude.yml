@@ -239,15 +239,16 @@ jobs:
         if: always()
         env:
           RECHECK: ${{ steps.recheck.outcome }}
+          RECHECK_USED: ${{ steps.recheck.outputs.used }}
           SETUP: ${{ steps.setup.outcome }}
           KEY: ${{ steps.key.outcome }}
           INSTALL: ${{ steps.install.outcome }}
           RUN: ${{ steps.run.outcome }}
           EXIT_CODE: ${{ steps.run.outputs.exit_code }}
         run: |
-          if [ "$RECHECK" = failure ]; then
+          if [ "$RECHECK" = failure ] && [ -n "$RECHECK_USED" ]; then
             reason="limit_exhausted"
-          elif [ "$SETUP" = failure ] || [ "$KEY" = failure ] || [ "$INSTALL" = failure ]; then
+          elif [ "$RECHECK" = failure ] || [ "$SETUP" = failure ] || [ "$KEY" = failure ] || [ "$INSTALL" = failure ]; then
             reason="infra"
           elif [ "$RUN" = failure ] && { [ "$EXIT_CODE" = 124 ] || [ "$EXIT_CODE" = 137 ]; }; then
             reason="timeout"
