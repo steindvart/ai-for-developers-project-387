@@ -1,5 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CalendarDays, CalendarPlus, CircleCheck, Clock, Globe, Mail, Video } from 'lucide-react'
+import {
+  ArrowLeft,
+  CalendarDays,
+  CalendarPlus,
+  CircleCheck,
+  Clock,
+  Download,
+  Globe,
+  Mail,
+  Video,
+} from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import type { Booking, EventType, Owner, Slot } from '@/api/generated'
@@ -20,7 +30,12 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { calendarEventOf, calendarLink } from '@/lib/calendar-event'
+import {
+  type CalendarEvent,
+  calendarEventOf,
+  calendarFile,
+  calendarLink,
+} from '@/lib/calendar-event'
 import { formatDuration } from '@/lib/duration'
 import { dayKey, formatDay, formatTimeRange, timeZoneNote } from '@/lib/owner-time'
 import { isEventTypeNotFound } from '@/lib/problem'
@@ -218,6 +233,10 @@ function BookingConfirmation({ booking, owner, onBookAnother }: BookingConfirmat
               Добавить в Google Календарь
             </a>
           </Button>
+          <Button type="button" variant="outline" onClick={() => downloadCalendarFile(event)}>
+            <Download aria-hidden />
+            Скачать .ics
+          </Button>
           <Button type="button" variant="outline" onClick={onBookAnother}>
             Выбрать другое время
           </Button>
@@ -228,6 +247,18 @@ function BookingConfirmation({ booking, owner, onBookAnother }: BookingConfirmat
       </Card>
     </section>
   )
+}
+
+/** Hands the event to the browser as a downloaded file. */
+function downloadCalendarFile(event: CalendarEvent) {
+  const url = URL.createObjectURL(
+    new Blob([calendarFile(event)], { type: 'text/calendar;charset=utf-8' }),
+  )
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'booking.ics'
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 type ConfirmationRowProps = {
