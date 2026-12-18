@@ -12,7 +12,7 @@
 | `opencode run --standalone --auto --archived` | `claude -p --permission-mode dontAsk` с явным `--allowedTools` |
 | скиллы ставятся `npx skills add` в `~/.agents/skills` | скиллы лежат в репозитории (`.agents/skills`, ссылка `.claude/skills`) и приходят с checkout |
 | правило `question: deny` в `OPENCODE_CONFIG_CONTENT` | `--disallowedTools AskUserQuestion` |
-| правило `external_directory: deny` в `opencode.json` | режим `dontAsk` отклоняет всё, что не разрешено, а файловые инструменты разрешены только для `./**` |
+| правило `external_directory: deny` в `opencode.json` | режим `dontAsk` отклоняет всё, что не разрешено, а файловые инструменты разрешены только для `./**` и временного каталога для текстов публикаций |
 | секрет `OPENCODE_API_KEY` | секрет `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`) |
 | команды `/oc` и `/opencode` | команда `/claude` |
 
