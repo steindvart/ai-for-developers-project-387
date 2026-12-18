@@ -29,6 +29,7 @@ Rules a reviewer checks on every change. Vocabulary comes from `GLOSSARY.md`; de
 - Dates and times render in the owner time zone from `GET /api/owner`, with `Intl.DateTimeFormat` in the `ru-RU` locale.
 - Forms show server `fieldErrors` next to the matching field.
 - Tests query by role and accessible name (Testing Library). Network is replaced at the `fetch` boundary with MSW handlers whose bodies are typed with the generated types.
+- Globals in tests are replaced only with `vi.stubGlobal` and `vi.spyOn`; direct assignment (`URL.createObjectURL = …`) is forbidden. `restoreMocks` and `unstubGlobals` in `vitest.config.ts` roll both back after every test, even a failed one.
 
 ## End-to-end
 

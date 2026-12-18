@@ -368,11 +368,9 @@ test('the calendar link keeps special characters of the titles intact', async ()
   expect(url.searchParams.get('dates')).toBe('20261215T063000Z/20261215T070000Z')
 })
 
-// Runs even when a test fails, so a stub never leaks into the next test.
+// Spies and global stubs are rolled back by `restoreMocks` and `unstubGlobals` in vitest.config.ts.
 afterEach(() => {
   vi.useRealTimers()
-  vi.restoreAllMocks()
-  vi.unstubAllGlobals()
 })
 
 function readText(blob: Blob) {
