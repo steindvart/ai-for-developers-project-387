@@ -1,0 +1,15 @@
+{
+  "report": "training",
+  "note": "TRAINING REPORT: a prepared finding to show how the audit files an issue. It is not a measured result of the application.",
+  "app_url": "https://call-booking-387.onrender.com",
+  "health": "{\"status\":\"ok\"} HTTP 200",
+  "pages": [
+    {
+      "url": "https://call-booking-387.onrender.com/book",
+      "scores": { "performance": 0.97, "accessibility": 0.86, "best-practices": 1, "seo": 1 },
+      "failed": [
+        { "id": "color-contrast", "title": "Background and foreground colors do not have a sufficient contrast ratio.", "score": 0, "displayValue": "2 elements: slot buttons of a busy day" }
+      ]
+    }
+  ]
+}
