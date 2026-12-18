@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Agent workflows push with GITHUB_TOKEN, which starts no push or pull_request
+  # runs, so they dispatch CI on their branch explicitly.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,18 +26,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Installs the tools pinned in mise.toml, the same ones used locally.
-      - name: Setup mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
       # `mise run check` includes the browser scenarios against the local server.
-      - name: Install Playwright browser
-        run: pnpm --filter e2e exec playwright install --with-deps chromium
+      - name: Set up the toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run checks
         run: mise run check
@@ -57,16 +53,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright browser
-        run: pnpm --filter e2e exec playwright install --with-deps chromium
+      - name: Set up the toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run browser scenarios against the image
         run: mise run e2e:docker

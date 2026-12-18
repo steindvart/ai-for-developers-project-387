@@ -1,0 +1,46 @@
+name: Agent commands
+
+# The single entry point for comment commands on pull requests:
+#   /agent review               – ask the review agent for a new round;
+#   /agent fix <what to change> – ask the fix agent to change the branch.
+# Only the owner, members and collaborators can run them. This workflow runs no
+# code of the pull request and holds no secret: it only dispatches the agent
+# workflow with the PR number and the comment id.
+on:
+  # The job checks the commenter and only dispatches, so the trigger is safe here.
+  # jactionlint ignore=dangerous-triggers
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+# Each command is a separate request, so a newer comment never cancels an older one.
+concurrency:
+  group: agent-commands-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Dispatch the agent
+    if: >-
+      github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/agent review') || startsWith(github.event.comment.body, '/agent fix')) &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the workflow the command names
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          IS_FIX: ${{ startsWith(github.event.comment.body, '/agent fix') }}
+        run: |
+          if [ "$IS_FIX" = true ]; then
+            gh workflow run agent-fix.yml -f pr="$PR" -f comment="$COMMENT_ID"
+          else
+            gh workflow run agent-review.yml -f pr="$PR"
+          fi

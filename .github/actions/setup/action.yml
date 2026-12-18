@@ -1,0 +1,28 @@
+name: Set up the toolchain
+description: Tools pinned in mise.toml, pnpm dependencies and, on request, the Playwright browser.
+
+inputs:
+  playwright:
+    description: Install Chromium for the browser scenarios (`mise run check` runs them).
+    default: "true"
+  github-token:
+    description: Token mise uses to download tools from GitHub releases without hitting rate limits.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Installs the tools pinned in mise.toml, the same ones used locally.
+    - name: Setup mise
+      uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Install Playwright browser
+      if: inputs.playwright == 'true'
+      shell: bash
+      run: pnpm --filter e2e exec playwright install --with-deps chromium

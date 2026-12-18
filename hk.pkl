@@ -32,6 +32,7 @@ local fast = new Mapping<String, Step> {
     }
     ["hadolint"] = Builtins.hadolint
     ["jactionlint"] = Builtins.jactionlint
+    ["shellcheck"] = Builtins.shellcheck
     ["pkl"] = Builtins.pkl
 }
 
