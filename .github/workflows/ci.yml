@@ -4,9 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Agent workflows push with GITHUB_TOKEN, which starts no push or pull_request
-  # runs, so they dispatch CI on their branch explicitly.
-  workflow_dispatch:
 
 permissions:
   contents: read
