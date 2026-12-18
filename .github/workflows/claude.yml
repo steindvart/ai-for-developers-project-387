@@ -109,6 +109,7 @@ jobs:
       pull-requests: write
     outputs:
       reason: ${{ steps.outcome.outputs.reason }}
+      used: ${{ steps.recheck.outputs.used }}
     steps:
       # Branches go out with AGENT_GITHUB_TOKEN, so pushes of the agent start CI and the review.
       - name: Checkout repository
@@ -140,6 +141,7 @@ jobs:
         run: |
           used=$(.agents/worktrees/budget/.github/scripts/agent-budget.sh)
           rm -rf .agents/worktrees/budget
+          echo "used=$used" >> "$GITHUB_OUTPUT"
           if [ "$used" -ge "$RUNS_PER_PR" ]; then
             echo "::error::PR #$NUMBER has used $used of $RUNS_PER_PR agent runs"
             exit 1
@@ -275,7 +277,7 @@ jobs:
           REASON: ${{ needs.gate.outputs.reason || needs.agent.outputs.reason || 'unknown' }}
           AGENT_RESULT: ${{ needs.agent.result }}
           SHA: ${{ needs.gate.outputs.sha }}
-          USED: ${{ needs.gate.outputs.used }}
+          USED: ${{ needs.agent.outputs.used || needs.gate.outputs.used }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           case "$REASON" in
