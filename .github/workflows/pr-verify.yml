@@ -101,7 +101,8 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           playwright: "false"
 
-      # A clean worktree of the merge base gets only the new test files from the head.
+      # A clean worktree of the merge base gets the head's e2e/tests directory; tests and
+      # their helpers live there, the rest of e2e/ comes from the merge base.
       - name: Build the app of the base commit
         if: steps.tests.outputs.files != ''
         env:
