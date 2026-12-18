@@ -9,3 +9,5 @@ allowed-elements = ["details", "summary", "br"]
 [per-file-ignores]
 # CLAUDE.md only imports AGENTS.md.
 "CLAUDE.md" = ["MD041"]
+# GitHub inserts the PR template under the PR title, so it starts with level-2 sections.
+".github/pull_request_template.md" = ["MD041"]

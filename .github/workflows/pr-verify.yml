@@ -1,0 +1,115 @@
+name: PR verification
+
+# Evidence for the merge decision, without the model and its secret:
+# - the browser scenarios run against the app built from the exact head SHA of
+#   the pull request, with a Playwright trace of every test kept as an artifact;
+# - e2e tests the pull request adds or changes run against the app of the base
+#   commit and must fail there, which shows they detect the missing behaviour.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: pr-verify-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+
+jobs:
+  browser-check:
+    name: Browser check of the PR head
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # Without a ref, pull_request checks out a temporary merge commit, not the author's version.
+      - name: Checkout the PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up the toolchain
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run the browser scenarios with traces
+        id: e2e
+        shell: bash
+        run: |
+          checked=$(git rev-parse HEAD)
+          status=0
+          mise run e2e -- --trace on || status=$?
+          if [ "$status" -eq 0 ]; then result=passed; else result=failed; fi
+          {
+            echo "# Browser check"
+            echo
+            echo "- Checked SHA: \`$checked\` (PR head \`$HEAD_SHA\`)"
+            echo "- Result: $result"
+            echo "- Scenarios: every test in e2e/tests, trace on for each one"
+          } | tee e2e/verification.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-check-${{ github.event.pull_request.head.sha }}
+          path: |
+            e2e/verification.md
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 30
+
+  new-tests-on-base:
+    name: New e2e tests fail on the base commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find the e2e tests the PR adds or changes
+        id: tests
+        shell: bash
+        run: |
+          files=$(git diff --name-only --diff-filter=AM "$BASE_SHA" "$HEAD_SHA" -- 'e2e/tests/*.spec.ts' | sed 's|^e2e/||' | tr '\n' ' ')
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "Changed e2e tests: ${files:-none}"
+
+      # The app comes from the base commit, the tests from the head.
+      - name: Put the base version of the app in place
+        if: steps.tests.outputs.files != ''
+        run: git checkout "$BASE_SHA" -- api backend frontend
+
+      - name: Set up the toolchain
+        if: steps.tests.outputs.files != ''
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run the new tests against the base app
+        if: steps.tests.outputs.files != ''
+        env:
+          FILES: ${{ steps.tests.outputs.files }}
+        run: |
+          status=0
+          # shellcheck disable=SC2086 # FILES is a space-separated list of paths without spaces.
+          mise run e2e -- --retries 0 $FILES || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "::error::The new e2e tests pass on the base commit $BASE_SHA, so they do not detect the missing behaviour"
+            exit 1
+          fi
+          echo "The new e2e tests fail on the base commit $BASE_SHA, as expected" | tee -a "$GITHUB_STEP_SUMMARY"
