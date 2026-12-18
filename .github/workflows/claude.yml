@@ -54,9 +54,12 @@ jobs:
           COMMENT_ID: ${{ github.event.comment.id }}
         run: gh api --method POST "repos/$GH_REPO/$COMMENTS_API/$COMMENT_ID/reactions" -f content=eyes >/dev/null
 
+      # The budget script comes from the default branch: for a line comment the
+      # default checkout is the PR's merge commit, which the PR could rewrite.
       - name: Checkout the scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           sparse-checkout: .github/scripts
 
@@ -100,6 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
+      actions: read
       contents: read
       issues: write
       pull-requests: write
@@ -112,6 +116,34 @@ jobs:
         with:
           token: ${{ secrets.AGENT_GITHUB_TOKEN }}
           fetch-depth: 0
+
+      # "Re-run failed jobs" repeats this job without the gate, so the budget is checked again here.
+      - name: Checkout the budget script
+        if: env.IS_PR == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: .agents/worktrees/budget
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Re-check the run budget
+        id: recheck
+        if: env.IS_PR == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          WORKFLOW: claude.yml
+          AGENT_JOB: Run the agent
+        run: |
+          used=$(.agents/worktrees/budget/.github/scripts/agent-budget.sh)
+          rm -rf .agents/worktrees/budget
+          if [ "$used" -ge "$RUNS_PER_PR" ]; then
+            echo "::error::PR #$NUMBER has used $used of $RUNS_PER_PR agent runs"
+            exit 1
+          fi
 
       - name: Set up the toolchain
         id: setup
@@ -204,13 +236,16 @@ jobs:
         id: outcome
         if: always()
         env:
+          RECHECK: ${{ steps.recheck.outcome }}
           SETUP: ${{ steps.setup.outcome }}
           KEY: ${{ steps.key.outcome }}
           INSTALL: ${{ steps.install.outcome }}
           RUN: ${{ steps.run.outcome }}
           EXIT_CODE: ${{ steps.run.outputs.exit_code }}
         run: |
-          if [ "$SETUP" = failure ] || [ "$KEY" = failure ] || [ "$INSTALL" = failure ]; then
+          if [ "$RECHECK" = failure ]; then
+            reason="limit_exhausted"
+          elif [ "$SETUP" = failure ] || [ "$KEY" = failure ] || [ "$INSTALL" = failure ]; then
             reason="infra"
           elif [ "$RUN" = failure ] && { [ "$EXIT_CODE" = 124 ] || [ "$EXIT_CODE" = 137 ]; }; then
             reason="timeout"
