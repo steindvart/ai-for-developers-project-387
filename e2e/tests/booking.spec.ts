@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { type APIRequestContext, type Page, expect, test } from '@playwright/test'
 
 type NewEventType = {
@@ -68,6 +69,42 @@ test('a booking of one event type takes overlapping time from another', async ({
 
   await submitBooking(otherGuest, 'Борис Иванов', uniqueEmail('other-guest'))
   await expect(otherGuest.getByRole('alert')).toHaveText(slotTakenMessage)
+})
+
+test('the confirmation offers Google Calendar and an .ics file of the booked call', async ({
+  browser,
+  request,
+}) => {
+  const eventType = newEventType(30)
+  await createEventType(request, eventType)
+  const guest = await (await browser.newContext({ acceptDownloads: true })).newPage()
+
+  await guest.goto(`/book/${eventType.id}`)
+  await pickFirstSlot(guest)
+  await submitBooking(guest, 'Анна Петрова', uniqueEmail('guest'))
+  await expect(guest.getByRole('heading', { name: 'Вы записаны' })).toBeVisible()
+
+  const owner = (await (await request.get('/api/owner')).json()) as { name: string }
+  const title = `${eventType.title} – ${owner.name}`
+  const link = guest.getByRole('link', { name: 'Добавить в Google Календарь' })
+  await expect(link).toHaveAttribute('target', '_blank')
+  const url = new URL((await link.getAttribute('href')) ?? '')
+  expect(url.origin).toBe('https://calendar.google.com')
+  expect(url.searchParams.get('text')).toBe(title)
+
+  const [download] = await Promise.all([
+    guest.waitForEvent('download'),
+    guest.getByRole('button', { name: 'Скачать .ics' }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe('booking.ics')
+  // Long lines are folded: a CRLF and a space continue the line.
+  const file = (await readFile((await download.path()) ?? '', 'utf8')).replace(/\r\n /g, '')
+  expect(file).toContain(`\r\nSUMMARY:${title}\r\n`)
+  expect(file).toMatch(/\r\nDTSTART:\d{8}T\d{6}Z\r\n/)
+  expect(file).not.toContain('VALARM')
+  expect(url.searchParams.get('dates')?.split('/')[0]).toBe(
+    /DTSTART:(\d{8}T\d{6}Z)/.exec(file)?.[1],
+  )
 })
 
 test('on a phone the calendar shows four days per row', async ({ browser, request }) => {

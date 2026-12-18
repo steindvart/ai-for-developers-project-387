@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import type { Booking, EventType, EventTypeSlots, NewBooking, Problem } from '@/api/generated'
 import { renderApp } from '@/test/render-app'
 import { server } from '@/test/msw-server'
@@ -368,6 +368,49 @@ test('the calendar link keeps special characters of the titles intact', async ()
   expect(url.searchParams.get('dates')).toBe('20261215T063000Z/20261215T070000Z')
 })
 
+function readText(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(blob)
+  })
+}
+
+test('the confirmation downloads the same event as an .ics file', async () => {
+  serveBookingOf('Знакомство')
+  const blobs: Blob[] = []
+  // jsdom has no object URLs.
+  URL.createObjectURL = (blob) => {
+    blobs.push(blob as Blob)
+    return 'blob:calendar'
+  }
+  URL.revokeObjectURL = () => {}
+  const downloads: { download: string; href: string }[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    downloads.push({ download: this.download, href: this.href })
+  })
+  renderApp('/book/intro')
+  await fillBookingForm()
+  await userEvent.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Скачать .ics' }))
+
+  expect(downloads).toEqual([{ download: 'booking.ics', href: 'blob:calendar' }])
+  expect(blobs).toHaveLength(1)
+  expect(blobs[0]?.type).toBe('text/calendar;charset=utf-8')
+  // Long lines are folded: a CRLF and a space continue the line.
+  const file = (await readText(blobs[0] as Blob)).replace(/\r\n /g, '')
+  expect(file).toContain('\r\nSUMMARY:Знакомство – Иван Калашников\r\n')
+  expect(file).toContain('\r\nDESCRIPTION:Тип встречи: Знакомство\\nВладелец: Иван Калашников\r\n')
+  expect(file).toContain('\r\nDTSTART:20261215T063000Z\r\n')
+  expect(file).toContain('\r\nDTEND:20261215T070000Z\r\n')
+  expect(file).not.toContain('VALARM')
+  vi.restoreAllMocks()
+})
+
 test('no calendar button appears when the time is already taken', async () => {
   serveIntro()
   server.use(
@@ -391,7 +434,9 @@ test('no calendar button appears when the time is already taken', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Это время уже заняли, выберите другое',
   )
-  expect(screen.queryByRole('link', { name: 'Добавить в Google Календарь' })).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('link', { name: 'Добавить в Google Календарь' }),
+  ).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Скачать .ics' })).not.toBeInTheDocument()
   expect(screen.getByRole('textbox', { name: 'Имя' })).toHaveValue('  Анна Петрова ')
   expect(screen.getByRole('textbox', { name: 'Email' })).toHaveValue('anna@example.com')
