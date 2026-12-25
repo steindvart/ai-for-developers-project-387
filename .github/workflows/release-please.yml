@@ -24,7 +24,7 @@ jobs:
       # Keeps the release PR (version and CHANGELOG.md) up to date from Conventional Commits,
       # and tags the release when that PR is merged. Settings live in release-please-config.json.
       - name: Run release-please
-        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
